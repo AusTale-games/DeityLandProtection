@@ -10,6 +10,7 @@ import com.hypixel.hytale.server.core.asset.type.item.config.CraftingRecipe;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.event.events.ecs.CraftRecipeEvent;
 import com.hypixel.hytale.server.core.inventory.MaterialQuantity;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
 public final class CraftSystem
@@ -63,9 +64,16 @@ extends EntityEventSystem<EntityStore, CraftRecipeEvent.Pre> {
             return;
         }
         event.setCancelled(true);
-        Player player = (Player)chunk.getComponent(entityIndex, Player.getComponentType());
-        if (player != null) {
-            player.sendMessage(Message.raw("Crafting DeityLandProtection is disabled on this server"));
+        // Player.sendMessage was removed in Hytale 0.5.1 and Player.getPlayerRef() is marked for
+        // removal in 0.8; read the PlayerRef component straight off the entity instead.
+        try {
+            PlayerRef ref = (PlayerRef)chunk.getComponent(entityIndex, PlayerRef.getComponentType());
+            if (ref != null) {
+                ref.sendMessage(Message.raw("Crafting DeityLandProtection is disabled on this server"));
+            }
+        }
+        catch (Exception ignored) {
+            // best-effort: a missing PlayerRef shouldn't block the cancel.
         }
     }
 }

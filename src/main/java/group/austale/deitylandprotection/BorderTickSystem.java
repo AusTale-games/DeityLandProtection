@@ -6,13 +6,13 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.tick.EntityTickingSystem;
-import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.math.vector.Transform;
-import com.hypixel.hytale.math.vector.Vector3d;
+import org.joml.Vector3d;
 import com.hypixel.hytale.protocol.Color;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.ParticleUtil;
+import com.hypixel.hytale.server.core.universe.world.accessor.SectionReader;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,6 +25,7 @@ extends EntityTickingSystem<EntityStore> {
     private static final int STEP = 1;
     private static final String OUTLANDER_PARTICLE_SYSTEM_ID = "Fire_Teal";
     private static final String SLUMBERING_PARTICLE_SYSTEM_ID = "Fire_Green";
+    private static final String FIRE_PARTICLE_SYSTEM_ID = "Campfire_New_Cartoon";
     private static final float PARTICLE_SCALE = 2f;
     private static final Color PARTICLE_COLOR = new Color((byte)0, (byte)96, (byte)127);
     private final DeityLandProtectionPlugin plugin;
@@ -119,6 +120,7 @@ extends EntityTickingSystem<EntityStore> {
             minZ = centerZ - r;
             maxZ = centerZ + r;
         }
+        SectionReader reader = null;
         for (int z = minZ; z <= maxZ; z += STEP) {
             for (int x = minX; x <= maxX; x += STEP) {
                 Claim at = claimStore.findClaimAt(x, z);
@@ -133,11 +135,13 @@ extends EntityTickingSystem<EntityStore> {
                 if (cachedY != null) {
                     surfaceY = cachedY;
                 } else {
-                    long chunkIndex = ChunkUtil.indexChunkFromBlock(x, z);
-                    if (world.getChunkIfInMemory(chunkIndex) == null) {
+                    if (reader == null) {
+                        reader = new SectionReader(world.getChunkStore());
+                    }
+                    if (!reader.hasStorageInMemory(x, baseY, z)) {
                         continue;
                     }
-                    surfaceY = BorderSurfaceUtil.resolveSurfaceY(world, x, baseY, z);
+                    surfaceY = BorderSurfaceUtil.resolveSurfaceY(reader, x, baseY, z);
                 }
                 BorderTickSystem.spawnPoint(store, borderViewers, particleSystemId, x, (double)surfaceY + 0.15, z);
             }
@@ -166,6 +170,9 @@ extends EntityTickingSystem<EntityStore> {
     }
 
     private static String resolveParticleSystemId(DeityLandProtectionPlugin plugin, Claim claim) {
+        if (plugin != null && claim != null && plugin.isFireClaimItemId(claim.getDeityItemId())) {
+            return FIRE_PARTICLE_SYSTEM_ID;
+        }
         if (plugin != null && claim != null && plugin.isOutlanderClaimItemId(claim.getDeityItemId())) {
             return OUTLANDER_PARTICLE_SYSTEM_ID;
         }

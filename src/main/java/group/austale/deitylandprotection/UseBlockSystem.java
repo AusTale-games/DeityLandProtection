@@ -14,12 +14,11 @@ import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.entity.entities.player.pages.CustomUIPage;
 import com.hypixel.hytale.server.core.entity.entities.player.pages.PageManager;
 import com.hypixel.hytale.server.core.entity.movement.MovementStatesComponent;
-import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.server.core.event.events.ecs.UseBlockEvent;
+import com.hypixel.hytale.server.core.modules.block.BlockModule;
 import com.hypixel.hytale.server.core.modules.block.components.ItemContainerBlock;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.universe.world.chunk.BlockComponentChunk;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.UUID;
@@ -44,6 +43,11 @@ extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
             return;
         }
         if (event == null) {
+            return;
+        }
+        // Hytale 0.8 block events can come from a chunk grid attached to an entity, with the
+        // target position local to that grid. Claims are regions of the world's main grid.
+        if (!event.getChunkGrid().isMainChunkGrid()) {
             return;
         }
         LangPreferenceManager.Language lang = this.plugin.getEffectiveLanguage(player);
@@ -123,24 +127,13 @@ extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
             return false;
         }
         try {
-            long chunkIndex = ChunkUtil.indexChunkFromBlock(x, z);
-            ChunkStore chunkStore = world.getChunkStore();
-            if (chunkStore == null) {
+            // Hytale 0.7+ keeps block entities per chunk section; BlockModule resolves the live
+            // entity for a world position (null when the section isn't loaded or has none).
+            Ref<ChunkStore> entityRef = BlockModule.getBlockEntity(world, x, y, z);
+            if (entityRef == null) {
                 return false;
             }
-            Ref chunkRef = chunkStore.getChunkReference(chunkIndex);
-            if (chunkRef == null || !chunkRef.isValid()) {
-                return false;
-            }
-            Store chunkStoreStore = chunkStore.getStore();
-            BlockComponentChunk bcc = (BlockComponentChunk)chunkStoreStore.getComponent(chunkRef, BlockComponentChunk.getComponentType());
-            if (bcc == null) {
-                return false;
-            }
-            Ref entityRef = bcc.getEntityReference(ChunkUtil.indexBlockInColumn(x, y, z));
-            if (entityRef == null || !entityRef.isValid()) {
-                return false;
-            }
+            Store<ChunkStore> chunkStoreStore = world.getChunkStore().getStore();
             if (chunkStoreStore.getComponent(entityRef, ProcessingBenchBlock.getComponentType()) != null) {
                 return true;
             }

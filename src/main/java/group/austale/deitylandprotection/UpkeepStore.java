@@ -5,9 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
-import java.nio.file.OpenOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileAttribute;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -18,6 +16,8 @@ public final class UpkeepStore {
     private final HytaleLogger logger;
     private final Map<Long, UpkeepState> statesByCenter = new HashMap<Long, UpkeepState>();
     private boolean dirty;
+    /** Set when upkeep.json failed to load and could not be backed up; see {@link #preserveUnreadableFile}. */
+    private boolean saveBlocked;
 
     public UpkeepStore(Path file, HytaleLogger logger) {
         this.file = file;
@@ -61,6 +61,7 @@ public final class UpkeepStore {
         int start;
         String json;
         this.statesByCenter.clear();
+        this.saveBlocked = false;
         if (this.file == null || !Files.exists(this.file, new LinkOption[0])) {
             this.dirty = false;
             return;
@@ -70,6 +71,7 @@ public final class UpkeepStore {
         }
         catch (IOException e) {
             ((HytaleLogger.Api)this.logger.at(Level.WARNING).withCause(e)).log("DeityLandProtection failed to read upkeep.json");
+            this.preserveUnreadableFile("could not be read, so no upkeep state was loaded");
             this.dirty = false;
             return;
         }
@@ -82,6 +84,9 @@ public final class UpkeepStore {
             this.dirty = false;
             return;
         }
+        // A complete file is one JSON list. Anything else (typically a write that was cut short)
+        // still gets its whole records loaded below, but is treated as damaged.
+        boolean damaged = !s.startsWith("[") || !s.endsWith("]");
         int idx = 0;
         while (idx < s.length() && (start = s.indexOf(123, idx)) >= 0) {
             int depth = 0;
@@ -96,15 +101,32 @@ public final class UpkeepStore {
                 end = i;
                 break;
             }
-            if (end < 0) break;
+            if (end < 0) {
+                damaged = true;
+                break;
+            }
             String obj = s.substring(start, end + 1);
             UpkeepState parsed = this.parseState(obj);
             if (parsed != null) {
                 this.statesByCenter.put(UpkeepStore.centerKey(parsed.getCenterX(), parsed.getCenterZ()), parsed);
+            } else {
+                damaged = true;
             }
             idx = end + 1;
         }
+        if (damaged) {
+            this.preserveUnreadableFile("is incomplete or has records that could not be read; only the readable records were loaded");
+        }
         this.dirty = false;
+    }
+
+    /**
+     * Called when upkeep.json exists but did not load in full. A copy is kept before the next
+     * save can overwrite it; if the copy cannot be made, saving is switched off until a later
+     * {@link #load()} succeeds.
+     */
+    private void preserveUnreadableFile(String problem) {
+        this.saveBlocked = !SafeFiles.preserveUnreadable(this.file, problem, this.logger);
     }
 
     private UpkeepState parseState(String obj) {
@@ -153,8 +175,10 @@ public final class UpkeepStore {
     }
 
     public synchronized void saveNow() {
+        if (this.saveBlocked) {
+            return;
+        }
         try {
-            Files.createDirectories(this.file.getParent(), new FileAttribute[0]);
             StringBuilder sb = new StringBuilder();
             sb.append('[');
             int i = 0;
@@ -197,7 +221,7 @@ public final class UpkeepStore {
                 ++i;
             }
             sb.append(']');
-            Files.writeString(this.file, sb.toString(), StandardCharsets.UTF_8, new OpenOption[0]);
+            SafeFiles.writeAtomically(this.file, sb);
             this.dirty = false;
         }
         catch (IOException e) {

@@ -20,7 +20,7 @@ import java.util.stream.Stream;
  * - writes the per-server custom Deity item resources (with recipe cost overrides applied).
  */
 final class AssetInstaller {
-    private static final String MANIFEST_CONTENT = "{\"Group\":\"games.Austale\",\"Name\":\"DeityLandProtectionData\",\"Version\":\"1.2.2\",\"ServerVersion\":\"2026.03.26-89796e57b\"}";
+    private static final String MANIFEST_CONTENT = "{\"Group\":\"games.Austale\",\"Name\":\"DeityLandProtectionData\",\"Version\":\"1.2.2\",\"ServerVersion\":\"^0.8.0\"}";
 
     private final HytaleLogger logger;
     private final RecipeOverrider recipeOverrider;
@@ -91,6 +91,8 @@ final class AssetInstaller {
             this.writeCustomDeityItemResource(dataDir.resolve("Assets/Server/Item/Items/DeityLandProtection/SlumberingDeity_Block.json"), "Assets/Server/Item/Items/DeityLandProtection/SlumberingDeity_Block.json");
             this.writeCustomDeityItemResource(dataDir.resolve("Server/Item/Items/DeityLandProtection/OutlanderDeity_Block.json"), "Server/Item/Items/DeityLandProtection/OutlanderDeity_Block.json");
             this.writeCustomDeityItemResource(dataDir.resolve("Assets/Server/Item/Items/DeityLandProtection/OutlanderDeity_Block.json"), "Assets/Server/Item/Items/DeityLandProtection/OutlanderDeity_Block.json");
+            this.writeCustomDeityItemResource(dataDir.resolve("Server/Item/Items/DeityLandProtection/FireDeity_Block.json"), "Server/Item/Items/DeityLandProtection/FireDeity_Block.json");
+            this.writeCustomDeityItemResource(dataDir.resolve("Assets/Server/Item/Items/DeityLandProtection/FireDeity_Block.json"), "Assets/Server/Item/Items/DeityLandProtection/FireDeity_Block.json");
         }
         catch (Exception e) {
             ((HytaleLogger.Api) this.logger.at(Level.WARNING).withCause(e)).log("DeityLandProtection failed to write custom item asset");

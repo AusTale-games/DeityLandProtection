@@ -5,16 +5,17 @@ import com.hypixel.hytale.builtin.crafting.component.ProcessingBenchBlock;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.system.DelayedSystem;
-import com.hypixel.hytale.math.util.ChunkUtil;
+import com.hypixel.hytale.protocol.packets.interface_.EventTitleStyle;
 import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
 import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.inventory.container.ItemContainer;
+import com.hypixel.hytale.server.core.modules.block.BlockModule;
 import com.hypixel.hytale.server.core.modules.block.components.ItemContainerBlock;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.SetBlockSettings;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.universe.world.chunk.BlockComponentChunk;
-import com.hypixel.hytale.server.core.universe.world.chunk.WorldChunk;
+import com.hypixel.hytale.server.core.universe.world.chunk.BlockOperations;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.util.EventTitleUtil;
 import java.util.Iterator;
@@ -25,6 +26,7 @@ extends DelayedSystem<ChunkStore> {
     private static final long ONE_HOUR_MS = 3600000L;
     private static final String SLUMBERING_OUTPUT_ITEM_ID = "Plant_Fruit_Apple";
     private static final String OUTLANDER_OUTPUT_ITEM_ID = "Plant_Fruit_Poison";
+    private static final String FIRE_OUTPUT_ITEM_ID = "Ingredient_Charcoal";
 
     private final DeityLandProtectionPlugin plugin;
 
@@ -143,29 +145,24 @@ extends DelayedSystem<ChunkStore> {
             ItemContainer container = null;
             BenchBlock benchBlock = null;
             try {
-                long chunkIndex = ChunkUtil.indexChunkFromBlock((int)centerX, (int)centerZ);
-                WorldChunk chunk = world.getChunkIfInMemory(chunkIndex);
-                if (chunk == null) {
+                // Hytale 0.7+ stores blocks and block entities per chunk section, so "is the claim
+                // loaded" means "is the section holding the deity block in memory".
+                ChunkStore chunkStoreObj = world.getChunkStore();
+                Ref<ChunkStore> sectionRef = chunkStoreObj.getChunkSectionReferenceAtBlock(centerX, centerY, centerZ);
+                if (sectionRef == null || !sectionRef.isValid()) {
                     continue;
                 }
-                ChunkStore chunkStoreObj = world.getChunkStore();
-                Ref chunkRef = chunkStoreObj.getChunkReference(chunkIndex);
-                if (chunkRef != null && chunkRef.isValid()) {
-                    Store chunkStore = chunkStoreObj.getStore();
-                    BlockComponentChunk bcc = (BlockComponentChunk)chunkStore.getComponent(chunkRef, BlockComponentChunk.getComponentType());
-                    if (bcc != null) {
-                        Ref entityRef = bcc.getEntityReference(ChunkUtil.indexBlockInColumn(centerX, centerY, centerZ));
-                        if (entityRef != null && entityRef.isValid()) {
-                            ProcessingBenchBlock pbb = (ProcessingBenchBlock)chunkStore.getComponent(entityRef, ProcessingBenchBlock.getComponentType());
-                            benchBlock = (BenchBlock)chunkStore.getComponent(entityRef, BenchBlock.getComponentType());
-                            if (pbb != null) {
-                                container = pbb.getItemContainer();
-                            } else {
-                                ItemContainerBlock icb = (ItemContainerBlock)chunkStore.getComponent(entityRef, ItemContainerBlock.getComponentType());
-                                if (icb != null) {
-                                    container = icb.getItemContainer();
-                                }
-                            }
+                Store<ChunkStore> chunkStore = chunkStoreObj.getStore();
+                Ref<ChunkStore> entityRef = BlockModule.getBlockEntity(chunkStore, sectionRef, centerX, centerY, centerZ);
+                if (entityRef != null) {
+                    ProcessingBenchBlock pbb = chunkStore.getComponent(entityRef, ProcessingBenchBlock.getComponentType());
+                    benchBlock = chunkStore.getComponent(entityRef, BenchBlock.getComponentType());
+                    if (pbb != null) {
+                        container = pbb.getItemContainer();
+                    } else {
+                        ItemContainerBlock icb = chunkStore.getComponent(entityRef, ItemContainerBlock.getComponentType());
+                        if (icb != null) {
+                            container = icb.getItemContainer();
                         }
                     }
                 }
@@ -188,7 +185,7 @@ extends DelayedSystem<ChunkStore> {
             } else if (TierSystem.tryUpgradeClaimTier(this.plugin, claims, world, liveClaim, container, st)) {
                 changed = true;
             }
-            String upkeepOutputItemId = this.plugin.isOutlanderClaimItemId(liveClaim.getDeityItemId()) ? OUTLANDER_OUTPUT_ITEM_ID : SLUMBERING_OUTPUT_ITEM_ID;
+            String upkeepOutputItemId = UpkeepTickingSystem.resolveUpkeepOutputItemId(this.plugin, liveClaim);
             int baseEssenceCostPerHour = Math.max(1, this.plugin.getUpkeepEssenceCostPerHour());
             int effectiveEssenceCostPerHour = this.plugin.getUpkeepEssenceCostPerHourForTier(st.getUpgradeTier());
             int processedRequiredPerHour = UpkeepTickingSystem.divideCeil(Math.max(1, effectiveEssenceCostPerHour), baseEssenceCostPerHour);
@@ -250,7 +247,7 @@ extends DelayedSystem<ChunkStore> {
                     PlayerRef ownerRef = UpkeepTickingSystem.findPlayer(world, liveClaim.getOwner());
                     if (ownerRef != null) {
                         LangPreferenceManager.Language lang = this.plugin.getEffectiveLanguage(ownerRef);
-                        EventTitleUtil.showEventTitleToPlayer((PlayerRef)ownerRef, Message.raw(Text.DeityLandProtectionDestroyTitlePrimary(lang, (int)secondsRemaining)), Message.raw(Text.DeityLandProtectionDestroyTitleSecondary(lang)), true, null, 1.1f, 0.0f, 0.2f);
+                        EventTitleUtil.showEventTitleToPlayer((PlayerRef)ownerRef, Message.raw(Text.DeityLandProtectionDestroyTitlePrimary(lang, (int)secondsRemaining)), Message.raw(Text.DeityLandProtectionDestroyTitleSecondary(lang)), EventTitleStyle.Major, null, 1.1f, 0.0f, 0.2f);
                     }
                 }
                 if (changed) {
@@ -280,6 +277,18 @@ extends DelayedSystem<ChunkStore> {
             return -1;
         }
         return (short)(capacity - 1);
+    }
+
+    /** The item each deity turns its essence into; counting it in the output slot is what credits protection time. */
+    private static String resolveUpkeepOutputItemId(DeityLandProtectionPlugin plugin, Claim claim) {
+        String deityItemId = claim.getDeityItemId();
+        if (plugin.isFireClaimItemId(deityItemId)) {
+            return FIRE_OUTPUT_ITEM_ID;
+        }
+        if (plugin.isOutlanderClaimItemId(deityItemId)) {
+            return OUTLANDER_OUTPUT_ITEM_ID;
+        }
+        return SLUMBERING_OUTPUT_ITEM_ID;
     }
 
     private static int getOutputQuantity(ItemContainer container, short outputSlot, String outputItemId) {
@@ -383,12 +392,12 @@ extends DelayedSystem<ChunkStore> {
         if (world == null) {
             return false;
         }
-        long chunkIndex = ChunkUtil.indexChunkFromBlock((int)x, (int)z);
-        WorldChunk chunk = world.getChunk(chunkIndex);
-        if (chunk == null) {
+        ChunkStore chunkStore = world.getChunkStore();
+        Ref<ChunkStore> sectionRef = chunkStore.getChunkSectionReferenceAtBlock(x, y, z);
+        if (sectionRef == null || !sectionRef.isValid()) {
             return false;
         }
-        chunk.setBlock(x, y, z, BlockType.EMPTY);
+        BlockOperations.setBlock(chunkStore, sectionRef, x, y, z, BlockType.EMPTY_ID, BlockType.EMPTY, 0, 0, SetBlockSettings.NONE);
         return true;
     }
 }

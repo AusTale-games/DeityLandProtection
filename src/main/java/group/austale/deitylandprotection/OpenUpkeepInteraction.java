@@ -5,7 +5,6 @@ import com.hypixel.hytale.builtin.crafting.component.ProcessingBenchBlock;
 import com.hypixel.hytale.builtin.crafting.window.ProcessingBenchWindow;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
-import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.protocol.packets.interface_.Page;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
 import com.hypixel.hytale.server.core.entity.entities.Player;
@@ -18,8 +17,7 @@ import com.hypixel.hytale.server.core.inventory.container.filter.FilterActionTyp
 import com.hypixel.hytale.server.core.modules.block.BlockModule;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.universe.world.accessor.BlockAccessor;
-import com.hypixel.hytale.server.core.universe.world.chunk.BlockComponentChunk;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.Map;
@@ -66,41 +64,38 @@ extends ChoiceInteraction {
             return;
         }
         try {
+            // Hytale 0.7+ stores blocks and block entities per chunk section; the claim's deity
+            // block always lives on the world's main chunk grid, which is the ChunkStore itself.
             ChunkStore chunkStore = world.getChunkStore();
-            Ref chunkRef = chunkStore.getChunkReference(ChunkUtil.indexChunkFromBlock(x, z));
-            if (chunkRef == null || !chunkRef.isValid()) {
+            Ref<ChunkStore> sectionRef = chunkStore.getChunkSectionReferenceAtBlock(x, y, z);
+            if (sectionRef == null || !sectionRef.isValid()) {
                 pages.openCustomPage(ref, store, (CustomUIPage)new TrustListPage(this.plugin, playerRef, this.centerX, this.centerZ));
                 return;
             }
-            Store chunkStoreStore = chunkStore.getStore();
-            BlockComponentChunk bcc = (BlockComponentChunk)chunkStoreStore.getComponent(chunkRef, BlockComponentChunk.getComponentType());
-            if (bcc == null) {
+            Store<ChunkStore> chunkStoreStore = chunkStore.getStore();
+            BlockSection blockSection = chunkStoreStore.getComponent(sectionRef, BlockSection.getComponentType());
+            if (blockSection == null) {
                 pages.openCustomPage(ref, store, (CustomUIPage)new TrustListPage(this.plugin, playerRef, this.centerX, this.centerZ));
                 return;
             }
-            Ref entityRef = bcc.getEntityReference(ChunkUtil.indexBlockInColumn(x, y, z));
-            if (entityRef == null || !entityRef.isValid()) {
+            Ref<ChunkStore> entityRef = BlockModule.getBlockEntity(chunkStoreStore, sectionRef, x, y, z);
+            if (entityRef == null) {
                 pages.openCustomPage(ref, store, (CustomUIPage)new TrustListPage(this.plugin, playerRef, this.centerX, this.centerZ));
                 return;
             }
-            ProcessingBenchBlock processingBenchBlock = (ProcessingBenchBlock)chunkStoreStore.getComponent(entityRef, ProcessingBenchBlock.getComponentType());
+            ProcessingBenchBlock processingBenchBlock = chunkStoreStore.getComponent(entityRef, ProcessingBenchBlock.getComponentType());
             if (processingBenchBlock == null) {
                 pages.openCustomPage(ref, store, (CustomUIPage)new TrustListPage(this.plugin, playerRef, this.centerX, this.centerZ));
                 return;
             }
-            BenchBlock benchBlock = (BenchBlock)chunkStoreStore.getComponent(entityRef, BenchBlock.getComponentType());
+            BenchBlock benchBlock = chunkStoreStore.getComponent(entityRef, BenchBlock.getComponentType());
             if (benchBlock == null) {
                 pages.openCustomPage(ref, store, (CustomUIPage)new TrustListPage(this.plugin, playerRef, this.centerX, this.centerZ));
                 return;
             }
-            BlockModule.BlockStateInfo blockStateInfo = (BlockModule.BlockStateInfo)chunkStoreStore.getComponent(entityRef, BlockModule.BlockStateInfo.getComponentType());
-            BlockType blockType = world.getBlockType(x, y, z);
-            BlockAccessor blockAccessor = world.getChunkIfInMemory(ChunkUtil.indexChunkFromBlock(x, z));
-            if (blockAccessor == null) {
-                pages.openCustomPage(ref, store, (CustomUIPage)new TrustListPage(this.plugin, playerRef, this.centerX, this.centerZ));
-                return;
-            }
-            int rotationIndex = blockAccessor.getRotationIndex(x, y, z);
+            BlockModule.BlockStateInfo blockStateInfo = chunkStoreStore.getComponent(entityRef, BlockModule.BlockStateInfo.getComponentType());
+            BlockType blockType = BlockType.getAssetMap().getAsset(blockSection.get(x, y, z));
+            int rotationIndex = blockSection.getRotationIndex(x, y, z);
             try {
                 ItemContainer c2 = processingBenchBlock.getItemContainer();
                 if (c2 != null && c2.getCapacity() > 0) {
@@ -122,7 +117,7 @@ extends ChoiceInteraction {
             catch (Throwable ignored) {
             // best-effort: swallowing a non-fatal failure
         }
-            ProcessingBenchWindow window = new ProcessingBenchWindow(processingBenchBlock, benchBlock, blockStateInfo, x, y, z, rotationIndex, blockType);
+            ProcessingBenchWindow window = new ProcessingBenchWindow(processingBenchBlock, benchBlock, blockStateInfo, chunkStore, x, y, z, rotationIndex, blockType);
             UUID uuid = playerRef.getUuid();
             Map windows = benchBlock.getWindows();
             if (windows.putIfAbsent(uuid, window) == null) {

@@ -1,7 +1,7 @@
 {
     "Group": "games.Austale",
     "Name": "DeityLandProtection",
-    "Version": "1.2.4",
+    "Version": "1.5.0",
     "Description": "Land protection and claim management.",
     "Dependencies": {
         "Hytale:EntityModule": "*",
@@ -13,7 +13,7 @@
         }
     ],
     "Website": "",
-    "ServerVersion": "2026.03.26-89796e57b",
+    "ServerVersion": "^0.8.0",
     "Main": "group.austale.deitylandprotection.DeityLandProtectionPlugin",
     "IncludesAssetPack": true
 }

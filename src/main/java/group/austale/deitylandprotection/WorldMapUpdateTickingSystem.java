@@ -1,9 +1,7 @@
 package group.austale.deitylandprotection;
 
-import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.system.DelayedSystem;
-import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
@@ -43,10 +41,9 @@ extends DelayedSystem<ChunkStore> {
         world.execute(() -> {
             world.getWorldMapManager().clearImagesInChunks(chunks);
             for (PlayerRef playerRef : world.getPlayerRefs()) {
-                Player player;
-                Ref ref;
-                if (playerRef == null || (ref = playerRef.getReference()) == null || (player = (Player)world.getEntityStore().getStore().getComponent(ref, Player.getComponentType())) == null) continue;
-                player.getWorldMapTracker().clearChunks(chunks);
+                // Hytale 0.8 moved the world map tracker from Player to PlayerRef.
+                if (playerRef == null || playerRef.getReference() == null) continue;
+                playerRef.getWorldMapTracker().clearChunks(chunks);
             }
         });
     }

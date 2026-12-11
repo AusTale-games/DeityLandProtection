@@ -22,7 +22,8 @@ final class RecipeOverrider {
         }
         boolean isSlumberingDeity = resourcePath.endsWith("SlumberingDeity_Block.json");
         boolean isOutlanderDeity = resourcePath.endsWith("OutlanderDeity_Block.json");
-        if (!isSlumberingDeity && !isOutlanderDeity) {
+        boolean isFireDeity = resourcePath.endsWith("FireDeity_Block.json");
+        if (!isSlumberingDeity && !isOutlanderDeity && !isFireDeity) {
             return content;
         }
         String adjusted = content;
@@ -33,6 +34,10 @@ final class RecipeOverrider {
         if (isOutlanderDeity) {
             adjusted = replaceRecipeQuantity(adjusted, "Rock_Slate_Cobble", this.plugin.getOutlanderRecipeCobbleCost());
             adjusted = replaceRecipeQuantity(adjusted, "Ingredient_Void_Essence", this.plugin.getOutlanderRecipeEssenceCost());
+        }
+        if (isFireDeity) {
+            adjusted = replaceRecipeQuantity(adjusted, "Rock_Volcanic_Cobble", this.plugin.getFireRecipeCobbleCost());
+            adjusted = replaceRecipeQuantity(adjusted, "Ingredient_Fire_Essence", this.plugin.getFireRecipeEssenceCost());
         }
         adjusted = applyUpgradeRequirementOverrides(adjusted);
         return adjusted;

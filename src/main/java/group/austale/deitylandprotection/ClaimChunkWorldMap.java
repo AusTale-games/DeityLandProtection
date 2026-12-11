@@ -8,11 +8,11 @@ import com.hypixel.hytale.server.core.universe.world.map.WorldMap;
 import com.hypixel.hytale.server.core.universe.world.worldmap.IWorldMap;
 import com.hypixel.hytale.server.core.universe.world.worldmap.WorldMapSettings;
 import com.hypixel.hytale.server.core.universe.world.worldmap.provider.chunk.ChunkWorldMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -24,6 +24,11 @@ implements IWorldMap {
     public static final ClaimChunkWorldMap INSTANCE = new ClaimChunkWorldMap();
     private static final int BORDER_BLOCKS = 2;
     private static final int OUTLANDER_PURPLE = 0xA020F0;
+    private static final int FIRE_ORANGE = 0xFF7A1A;
+    /** A map tile covers one chunk column; the sampling below maps every pixel into this many blocks. */
+    private static final int TILE_BLOCKS = ChunkUtil.SIZE;
+    /** The widest palette index a tile can use is 16 bits. */
+    private static final int MAX_PALETTE_SIZE = 1 << 16;
 
     private ClaimChunkWorldMap() {
     }
@@ -49,6 +54,9 @@ implements IWorldMap {
                 int chunkZ = ChunkUtil.zOfChunkIndex((long)index);
                 int minBlockX = ChunkUtil.minBlock((int)chunkX);
                 int minBlockZ = ChunkUtil.minBlock((int)chunkZ);
+                // Most tiles are nowhere near a claim. Leave those exactly as the engine made them
+                // instead of decoding and re-encoding every pixel on the world thread.
+                if (!claimStore.anyClaimRadiusOverlaps(minBlockX, minBlockZ, minBlockX + TILE_BLOCKS - 1, minBlockZ + TILE_BLOCKS - 1)) continue;
                 int w = image.width;
                 int h = image.height;
                 int sampleWidth = Math.min(32, w);
@@ -62,6 +70,7 @@ implements IWorldMap {
                 for (int px = 0; px < pixelCount; ++px) {
                     buf[px] = ClaimChunkWorldMap.readPackedArgbFromMapImage(image, px);
                 }
+                boolean overlaid = false;
                 for (int y = 0; y < h; ++y) {
                     int sampleZ = Math.min((int)((float)y * imageToSampleRatioHeight), sampleHeight - 1);
                     int zInChunk = sampleZ * blockStepZ;
@@ -88,9 +97,12 @@ implements IWorldMap {
                         int outG = (int)((float)baseG * (1.0f - alpha) + (float)overlayG * alpha);
                         int outB = (int)((float)baseB * (1.0f - alpha) + (float)overlayB * alpha);
                         buf[px] = (outR & 0xFF) << 24 | (outG & 0xFF) << 16 | (outB & 0xFF) << 8 | 0xFF;
+                        overlaid = true;
                     }
                 }
-                worldMap.getChunks().put(index, ClaimChunkWorldMap.rebuildMapImageFromPackedPixels(w, h, buf));
+                if (overlaid) {
+                    worldMap.getChunks().put(index, ClaimChunkWorldMap.rebuildMapImageFromPackedPixels(w, h, buf));
+                }
             }
             return worldMap;
         }, (Executor)world);
@@ -132,43 +144,67 @@ implements IWorldMap {
         return image.palette[idx];
     }
 
+    /**
+     * Rounds each colour channel to the nearest multiple of 8, the same reduction the engine's own
+     * tile builder uses. Only needed if a tile ever exceeds {@link #MAX_PALETTE_SIZE} colours.
+     */
     private static int quantizePackedPixel(int packed) {
-        int r = packed >>> 24 & 0xFF;
-        int g = packed >> 16 & 0xFF;
-        int b = packed >> 8 & 0xFF;
-        int rq = r / 32;
-        int gq = g / 32;
-        int bq = b / 64;
-        return (rq << 24) | (gq << 16) | (bq << 8) | 0xFF;
+        int r = ClaimChunkWorldMap.quantizeChannel(packed >>> 24 & 0xFF);
+        int g = ClaimChunkWorldMap.quantizeChannel(packed >> 16 & 0xFF);
+        int b = ClaimChunkWorldMap.quantizeChannel(packed >> 8 & 0xFF);
+        return r << 24 | g << 16 | b << 8 | 0xFF;
+    }
+
+    private static int quantizeChannel(int value) {
+        return Math.min(255, (value + 4) / 8 * 8);
+    }
+
+    /** The index widths the engine's tile builder emits (see ImageBuilder.calculateBitsRequired). */
+    private static int bitsForPaletteSize(int paletteSize) {
+        if (paletteSize <= 16) {
+            return 4;
+        }
+        if (paletteSize <= 256) {
+            return 8;
+        }
+        if (paletteSize <= 4096) {
+            return 12;
+        }
+        return 16;
+    }
+
+    /**
+     * Assigns each distinct colour an index in first-seen order.
+     *
+     * @return false if the pixels hold more colours than a tile's palette can carry
+     */
+    private static boolean indexColors(int[] pixels, Int2IntOpenHashMap colorToIndex, IntArrayList palette) {
+        colorToIndex.clear();
+        palette.clear();
+        for (int c : pixels) {
+            if (colorToIndex.containsKey(c)) continue;
+            if (palette.size() >= MAX_PALETTE_SIZE) {
+                return false;
+            }
+            colorToIndex.put(c, palette.size());
+            palette.add(c);
+        }
+        return true;
     }
 
     private static MapImage rebuildMapImageFromPackedPixels(int width, int height, int[] pixels) {
-        LinkedHashSet<Integer> uniq = new LinkedHashSet<>();
-        for (int c : pixels) {
-            uniq.add(c);
-        }
-        if (uniq.size() > 256) {
+        Int2IntOpenHashMap colorToIndex = new Int2IntOpenHashMap();
+        IntArrayList paletteColors = new IntArrayList();
+        // Blending the claim colour over a tile can push it past 256 colours. That is fine: tiles
+        // may use 12- or 16-bit indices, so the colours are kept exactly rather than reduced.
+        if (!ClaimChunkWorldMap.indexColors(pixels, colorToIndex, paletteColors)) {
             for (int i = 0; i < pixels.length; ++i) {
                 pixels[i] = ClaimChunkWorldMap.quantizePackedPixel(pixels[i]);
             }
-            uniq.clear();
-            for (int c : pixels) {
-                uniq.add(c);
-            }
+            ClaimChunkWorldMap.indexColors(pixels, colorToIndex, paletteColors);
         }
-        LinkedHashMap<Integer, Integer> colorToIndex = new LinkedHashMap<>();
-        for (int c : pixels) {
-            colorToIndex.putIfAbsent(c, colorToIndex.size());
-        }
-        int paletteSize = colorToIndex.size();
-        int bpp = paletteSize <= 1 ? 1 : 32 - Integer.numberOfLeadingZeros(paletteSize - 1);
-        if (bpp > 8) {
-            bpp = 8;
-        }
-        int[] palette = new int[paletteSize];
-        for (Map.Entry<Integer, Integer> e : colorToIndex.entrySet()) {
-            palette[e.getValue()] = e.getKey();
-        }
+        int[] palette = paletteColors.toIntArray();
+        int bpp = ClaimChunkWorldMap.bitsForPaletteSize(palette.length);
         int numPixels = width * height;
         int totalBits = numPixels * bpp;
         int numBytes = (totalBits + 7) >>> 3;
@@ -203,6 +239,9 @@ implements IWorldMap {
     }
 
     private static int colorForClaim(DeityLandProtectionPlugin plugin, Claim claim, UUID owner) {
+        if (plugin != null && claim != null && plugin.isFireClaimItemId(claim.getDeityItemId())) {
+            return FIRE_ORANGE;
+        }
         if (plugin != null && claim != null && plugin.isOutlanderClaimItemId(claim.getDeityItemId())) {
             return OUTLANDER_PURPLE;
         }

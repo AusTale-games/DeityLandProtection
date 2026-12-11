@@ -2,8 +2,8 @@ package group.austale.deitylandprotection;
 
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.system.DelayedSystem;
-import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.accessor.SectionReader;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
@@ -45,6 +45,7 @@ extends DelayedSystem<ChunkStore> {
             return;
         }
         world.execute(() -> {
+            SectionReader reader = new SectionReader(world.getChunkStore());
             LongIterator cit = centerKeys.iterator();
             while (cit.hasNext()) {
                 long centerKey = cit.nextLong();
@@ -84,11 +85,10 @@ extends DelayedSystem<ChunkStore> {
                         if (!BorderGeometry.isBorderCell(claimStore, centerX, centerZ, xx, zz)) {
                             continue;
                         }
-                        long chunkIndex = ChunkUtil.indexChunkFromBlock(xx, zz);
-                        if (world.getChunkIfInMemory(chunkIndex) == null) {
+                        if (!reader.hasStorageInMemory(xx, scanBaseY, zz)) {
                             continue;
                         }
-                        int sy = BorderSurfaceUtil.resolveSurfaceY(world, xx, scanBaseY, zz);
+                        int sy = BorderSurfaceUtil.resolveSurfaceY(reader, xx, scanBaseY, zz);
                         surface.put(BorderSurfaceCache.packXz(xx, zz), sy);
                     }
                 }

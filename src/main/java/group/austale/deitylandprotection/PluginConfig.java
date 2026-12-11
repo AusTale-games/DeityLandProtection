@@ -25,8 +25,11 @@ final class PluginConfig {
     static final String CONFIG_OUTLANDER_DEITY_ITEM_ID_KEY = "OutlanderDeityItemId";
     static final String OUTLANDER_DEITY_ITEM_ID = "OutlanderDeity_Block";
     static final String OUTLANDER_DEITY_BLOCK_ITEM_ID = "Furniture_Temple_Dark_Statue_Gaia";
+    static final String CONFIG_FIRE_DEITY_ITEM_ID_KEY = "FireDeityItemId";
+    static final String FIRE_DEITY_ITEM_ID = "FireDeity_Block";
     static final String ESSENCE_OF_LIFE_ITEM_ID = "Ingredient_Life_Essence";
     static final String ESSENCE_OF_VOID_ITEM_ID = "Ingredient_Void_Essence";
+    static final String ESSENCE_OF_FIRE_ITEM_ID = "Ingredient_Fire_Essence";
     static final int DEFAULT_MAX_CLAIMS_PER_PLAYER = 1;
     static final int MAX_CLAIMS_PER_PLAYER_CAP = 5;
     static final boolean DEFAULT_ALLOW_CRAFTING = true;
@@ -37,6 +40,8 @@ final class PluginConfig {
     static final int DEFAULT_SLUMBERING_RECIPE_ESSENCE_COST = 10;
     static final int DEFAULT_OUTLANDER_RECIPE_COBBLE_COST = 20;
     static final int DEFAULT_OUTLANDER_RECIPE_ESSENCE_COST = 10;
+    static final int DEFAULT_FIRE_RECIPE_COBBLE_COST = 20;
+    static final int DEFAULT_FIRE_RECIPE_ESSENCE_COST = 10;
     static final String DEFAULT_UPGRADE_TIER_2_ITEM_ID = "Ingredient_Bar_Adamantite";
     static final int DEFAULT_UPGRADE_TIER_2_ITEM_QUANTITY = 25;
     static final String DEFAULT_UPGRADE_TIER_3_ITEM_ID = "Wood_Crystal_Trunk";
@@ -49,6 +54,8 @@ final class PluginConfig {
     static final String CONFIG_SLUMBERING_RECIPE_ESSENCE_COST_KEY = "slumberingRecipeEssenceCost";
     static final String CONFIG_OUTLANDER_RECIPE_COBBLE_COST_KEY = "outlanderRecipeCobbleCost";
     static final String CONFIG_OUTLANDER_RECIPE_ESSENCE_COST_KEY = "outlanderRecipeEssenceCost";
+    static final String CONFIG_FIRE_RECIPE_COBBLE_COST_KEY = "fireRecipeCobbleCost";
+    static final String CONFIG_FIRE_RECIPE_ESSENCE_COST_KEY = "fireRecipeEssenceCost";
     static final String CONFIG_UPGRADE_TIER_2_ITEM_ID_KEY = "upgradeTier2ItemId";
     static final String CONFIG_UPGRADE_TIER_2_ITEM_QUANTITY_KEY = "upgradeTier2ItemQuantity";
     static final String CONFIG_UPGRADE_TIER_3_ITEM_ID_KEY = "upgradeTier3ItemId";
@@ -63,6 +70,7 @@ final class PluginConfig {
 
     String deityItemId = DEFAULT_DEITY_ITEM_ID;
     String outlanderDeityItemId = OUTLANDER_DEITY_ITEM_ID;
+    String fireDeityItemId = FIRE_DEITY_ITEM_ID;
     int claimRadius = DEFAULT_RADIUS;
     int maxClaimsPerPlayer = DEFAULT_MAX_CLAIMS_PER_PLAYER;
     boolean allowCrafting = DEFAULT_ALLOW_CRAFTING;
@@ -74,6 +82,8 @@ final class PluginConfig {
     int slumberingRecipeEssenceCost = DEFAULT_SLUMBERING_RECIPE_ESSENCE_COST;
     int outlanderRecipeCobbleCost = DEFAULT_OUTLANDER_RECIPE_COBBLE_COST;
     int outlanderRecipeEssenceCost = DEFAULT_OUTLANDER_RECIPE_ESSENCE_COST;
+    int fireRecipeCobbleCost = DEFAULT_FIRE_RECIPE_COBBLE_COST;
+    int fireRecipeEssenceCost = DEFAULT_FIRE_RECIPE_ESSENCE_COST;
     String upgradeTier2ItemId = DEFAULT_UPGRADE_TIER_2_ITEM_ID;
     int upgradeTier2ItemQuantity = DEFAULT_UPGRADE_TIER_2_ITEM_QUANTITY;
     String upgradeTier3ItemId = DEFAULT_UPGRADE_TIER_3_ITEM_ID;
@@ -87,11 +97,10 @@ final class PluginConfig {
         this.logger = logger;
     }
 
-    /** Resolves the directory holding {@code config.json} relative to the plugin data dir. */
+    /** Resolves {@code mods/config/DeityLandProtection} from the plugin data dir. */
     static Path resolveConfigDir(Path dataDir) {
         Path baseDir = dataDir != null ? dataDir : Path.of(".");
-        Path serverRoot = resolveServerRoot(baseDir);
-        Path configDir = serverRoot.resolve("config").resolve("DeityLandProtection");
+        Path configDir = resolveModsDir(baseDir).resolve("config").resolve("DeityLandProtection");
         try {
             Files.createDirectories(configDir, new FileAttribute[0]);
         }
@@ -105,20 +114,19 @@ final class PluginConfig {
         return resolveConfigDir(dataDir).resolve("config.json");
     }
 
-    private static Path resolveServerRoot(Path dataDir) {
+    private static Path resolveModsDir(Path dataDir) {
         if (dataDir == null) {
-            return Path.of(".");
+            return Path.of("mods");
         }
         Path current = dataDir.toAbsolutePath().normalize();
         while (current != null) {
             Path name = current.getFileName();
             if (name != null && name.toString().equalsIgnoreCase("mods")) {
-                Path parent = current.getParent();
-                return parent == null ? current : parent;
+                return current;
             }
             current = current.getParent();
         }
-        return dataDir.toAbsolutePath().normalize();
+        return Path.of("mods").toAbsolutePath().normalize();
     }
 
     /**
@@ -135,6 +143,7 @@ final class PluginConfig {
             String json = Files.readString(cfg, StandardCharsets.UTF_8);
             this.deityItemId = readItemIdOrDefault(json, CONFIG_DEITY_ITEM_ID_KEY, DEFAULT_DEITY_ITEM_ID);
             this.outlanderDeityItemId = readItemIdOrDefault(json, CONFIG_OUTLANDER_DEITY_ITEM_ID_KEY, OUTLANDER_DEITY_ITEM_ID);
+            this.fireDeityItemId = readItemIdOrDefault(json, CONFIG_FIRE_DEITY_ITEM_ID_KEY, FIRE_DEITY_ITEM_ID);
             Integer rawRadius = JsonReader.readInt(json, "claimRadius");
             int radius = normalizeRadius(rawRadius == null ? DEFAULT_RADIUS : rawRadius);
             this.claimRadius = radius > 0 ? radius : DEFAULT_RADIUS;
@@ -154,6 +163,8 @@ final class PluginConfig {
             this.slumberingRecipeEssenceCost = readNonNegativeInt(json, CONFIG_SLUMBERING_RECIPE_ESSENCE_COST_KEY, DEFAULT_SLUMBERING_RECIPE_ESSENCE_COST);
             this.outlanderRecipeCobbleCost = readNonNegativeInt(json, CONFIG_OUTLANDER_RECIPE_COBBLE_COST_KEY, DEFAULT_OUTLANDER_RECIPE_COBBLE_COST);
             this.outlanderRecipeEssenceCost = readNonNegativeInt(json, CONFIG_OUTLANDER_RECIPE_ESSENCE_COST_KEY, DEFAULT_OUTLANDER_RECIPE_ESSENCE_COST);
+            this.fireRecipeCobbleCost = readNonNegativeInt(json, CONFIG_FIRE_RECIPE_COBBLE_COST_KEY, DEFAULT_FIRE_RECIPE_COBBLE_COST);
+            this.fireRecipeEssenceCost = readNonNegativeInt(json, CONFIG_FIRE_RECIPE_ESSENCE_COST_KEY, DEFAULT_FIRE_RECIPE_ESSENCE_COST);
             this.upgradeTier2ItemId = readItemIdOrDefault(json, CONFIG_UPGRADE_TIER_2_ITEM_ID_KEY, DEFAULT_UPGRADE_TIER_2_ITEM_ID);
             this.upgradeTier2ItemQuantity = readNonNegativeInt(json, CONFIG_UPGRADE_TIER_2_ITEM_QUANTITY_KEY, DEFAULT_UPGRADE_TIER_2_ITEM_QUANTITY);
             this.upgradeTier3ItemId = readItemIdOrDefault(json, CONFIG_UPGRADE_TIER_3_ITEM_ID_KEY, DEFAULT_UPGRADE_TIER_3_ITEM_ID);
@@ -181,6 +192,7 @@ final class PluginConfig {
             }
             String content = "{\"" + CONFIG_DEITY_ITEM_ID_KEY + "\":\"" + this.deityItemId
                     + "\",\"" + CONFIG_OUTLANDER_DEITY_ITEM_ID_KEY + "\":\"" + this.outlanderDeityItemId
+                    + "\",\"" + CONFIG_FIRE_DEITY_ITEM_ID_KEY + "\":\"" + this.fireDeityItemId
                     + "\",\"claimRadius\":" + this.claimRadius
                     + ",\"maxClaimsPerPlayer\":" + this.maxClaimsPerPlayer
                     + ",\"allowCrafting\":" + this.allowCrafting
@@ -192,6 +204,8 @@ final class PluginConfig {
                     + ",\"" + CONFIG_SLUMBERING_RECIPE_ESSENCE_COST_KEY + "\":" + Math.max(0, this.slumberingRecipeEssenceCost)
                     + ",\"" + CONFIG_OUTLANDER_RECIPE_COBBLE_COST_KEY + "\":" + Math.max(0, this.outlanderRecipeCobbleCost)
                     + ",\"" + CONFIG_OUTLANDER_RECIPE_ESSENCE_COST_KEY + "\":" + Math.max(0, this.outlanderRecipeEssenceCost)
+                    + ",\"" + CONFIG_FIRE_RECIPE_COBBLE_COST_KEY + "\":" + Math.max(0, this.fireRecipeCobbleCost)
+                    + ",\"" + CONFIG_FIRE_RECIPE_ESSENCE_COST_KEY + "\":" + Math.max(0, this.fireRecipeEssenceCost)
                     + ",\"" + CONFIG_UPGRADE_TIER_2_ITEM_ID_KEY + "\":\"" + this.upgradeTier2ItemId + "\""
                     + ",\"" + CONFIG_UPGRADE_TIER_2_ITEM_QUANTITY_KEY + "\":" + Math.max(0, this.upgradeTier2ItemQuantity)
                     + ",\"" + CONFIG_UPGRADE_TIER_3_ITEM_ID_KEY + "\":\"" + this.upgradeTier3ItemId + "\""
@@ -309,7 +323,17 @@ final class PluginConfig {
     boolean isClaimItemId(String itemId) {
         return itemIdMatches(itemId, this.deityItemId)
                 || itemIdMatches(itemId, DEFAULT_DEITY_ITEM_ID)
-                || isOutlanderClaimItemId(itemId);
+                || isOutlanderClaimItemId(itemId)
+                || isFireClaimItemId(itemId);
+    }
+
+    /**
+     * Only the plugin's own Fire Deity item counts. The vanilla Bearer of Fire Statue it borrows
+     * its look from ({@code Furniture_Human_Ruins_Statue}) stays a plain decoration.
+     */
+    boolean isFireClaimItemId(String itemId) {
+        return itemIdMatches(itemId, this.fireDeityItemId)
+                || itemIdMatches(itemId, FIRE_DEITY_ITEM_ID);
     }
 
     boolean isOutlanderClaimItemId(String itemId) {

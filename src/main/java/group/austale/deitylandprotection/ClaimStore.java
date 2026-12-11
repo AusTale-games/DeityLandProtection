@@ -6,9 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
-import java.nio.file.OpenOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileAttribute;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -34,6 +32,8 @@ public final class ClaimStore {
     private int maxChunkRadius;
     private boolean dirty;
     private boolean territoryReconcilePending;
+    /** Set when claims.json failed to load and could not be backed up; see {@link #preserveUnreadableFile}. */
+    private boolean saveBlocked;
 
     public ClaimStore(Path file, HytaleLogger logger) {
         this.file = file;
@@ -82,6 +82,22 @@ public final class ClaimStore {
             }
         }
         return unique.isEmpty() ? Collections.emptyList() : new ArrayList<>(unique);
+    }
+
+    /**
+     * Cheap pre-check for callers about to test many cells in a block rectangle (bounds inclusive).
+     * A claim never owns a cell outside its radius square, so {@code false} means nothing in the
+     * rectangle is claimed. {@code true} only means it might be.
+     */
+    public synchronized boolean anyClaimRadiusOverlaps(int minX, int minZ, int maxX, int maxZ) {
+        for (Claim c : this.claims) {
+            long r = c.getRadius();
+            long cx = c.getCenterX();
+            long cz = c.getCenterZ();
+            if (cx + r < minX || cx - r > maxX || cz + r < minZ || cz - r > maxZ) continue;
+            return true;
+        }
+        return false;
     }
 
     public synchronized Claim findClaimByCenter(int centerX, int centerZ) {
@@ -378,6 +394,7 @@ public final class ClaimStore {
         this.maxChunkRadius = 0;
         this.dirty = false;
         this.territoryReconcilePending = false;
+        this.saveBlocked = false;
         if (!Files.exists(this.file, new LinkOption[0])) {
             return;
         }
@@ -387,33 +404,54 @@ public final class ClaimStore {
                 return;
             }
             if (!json.startsWith("[") || !json.endsWith("]")) {
-                this.logger.at(Level.WARNING).log("DeityLandProtection claims.json invalid format, ignoring");
+                this.preserveUnreadableFile("is not a complete claims list, so no claims were loaded");
                 return;
             }
             String body = json.substring(1, json.length() - 1).trim();
             if (body.isEmpty()) {
                 return;
             }
-            loadClaimsFromBody(body);
+            int skipped = loadClaimsFromBody(body);
+            if (skipped > 0) {
+                this.preserveUnreadableFile("has " + skipped + " claim record(s) that could not be read and were skipped");
+            }
         } catch (IOException e) {
             ((HytaleLogger.Api) this.logger.at(Level.WARNING).withCause(e)).log("DeityLandProtection failed to load claims.json");
+            this.preserveUnreadableFile("could not be read, so no claims were loaded");
         }
     }
 
-    private void loadClaimsFromBody(String body) {
+    /**
+     * Called when claims.json exists but did not load in full. A copy is kept before the next
+     * save can overwrite it; if the copy cannot be made, saving is switched off until a later
+     * {@link #load()} succeeds.
+     */
+    private void preserveUnreadableFile(String problem) {
+        this.saveBlocked = !SafeFiles.preserveUnreadable(this.file, problem, this.logger);
+    }
+
+    /** @return how many claim records could not be read */
+    private int loadClaimsFromBody(String body) {
+        int skipped = 0;
         int idx = 0;
         while (idx < body.length()) {
             int start = body.indexOf('{', idx);
             if (start < 0) break;
             int end = findMatchingBrace(body, start);
-            if (end < 0) break;
+            if (end < 0) {
+                skipped++;
+                break;
+            }
             String obj = body.substring(start + 1, end);
             Claim claim = this.parseClaim(obj);
             if (claim != null) {
                 registerLoadedClaim(claim, obj);
+            } else {
+                skipped++;
             }
             idx = end + 1;
         }
+        return skipped;
     }
 
     private void registerLoadedClaim(Claim claim, String rawObject) {
@@ -519,8 +557,10 @@ public final class ClaimStore {
     }
 
     public synchronized void saveNow() {
+        if (this.saveBlocked) {
+            return;
+        }
         try {
-            Files.createDirectories(this.file.getParent(), new FileAttribute[0]);
             this.logger.at(Level.INFO).log("DeityLandProtection saving claims file="
                     + this.file.toAbsolutePath().normalize() + " count=" + this.claims.size());
             StringBuilder sb = new StringBuilder();
@@ -530,7 +570,7 @@ public final class ClaimStore {
                 writeClaim(sb, this.claims.get(i));
             }
             sb.append(']');
-            Files.writeString(this.file, sb, StandardCharsets.UTF_8, new OpenOption[0]);
+            SafeFiles.writeAtomically(this.file, sb);
             this.dirty = false;
         } catch (IOException e) {
             ((HytaleLogger.Api) this.logger.at(Level.WARNING).withCause(e)).log("DeityLandProtection failed to save claims.json");

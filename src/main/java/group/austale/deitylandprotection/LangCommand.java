@@ -61,7 +61,11 @@ extends AbstractAsyncCommand {
                 ctx.sendMessage(Message.raw(Text.noPermission(effective)));
                 return CompletableFuture.completedFuture(null);
             }
-            LangPreferenceManager.Language newLang = LangPreferenceManager.Language.fromCode(parts[2]);
+            LangPreferenceManager.Language newLang = LangPreferenceManager.Language.tryParseCode(parts[2]);
+            if (newLang == null) {
+                ctx.sendMessage(Message.raw(Text.helpLang(effective)));
+                return CompletableFuture.completedFuture(null);
+            }
             this.langPreferenceManager.setDefaultLanguage(newLang);
             ctx.sendMessage(Message.raw(Text.langDefaultUpdated(effective, newLang)));
             return CompletableFuture.completedFuture(null);

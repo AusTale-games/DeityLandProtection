@@ -54,6 +54,7 @@ public final class LocalizationCatalog {
         put("ui.pvp_in_zone", "PvP in zone", "PvP en zona", "PvP dans la zone");
         put("ui.essence_life", "Essence of Life", "Esencia de Vida", "Essence de vie");
         put("ui.essence_void", "Essence of the Void", "Esencia del Vacio", "Essence du vide");
+        put("ui.essence_fire", "Essence of Fire", "Esencia de Fuego", "Essence de feu");
         put("ui.essence_life_subtitle", "1hr of Divine Protection", "1h de proteccion divina", "1 h de protection divine");
         put("ui.feed_upkeep.title", "Make an Offering", "Haz una ofrenda", "Faire une offrande");
         put("ui.feed_upkeep.subtitle", "Open slots to add essence", "Abrir slots para agregar esencia", "Ouvrez les emplacements pour ajouter de l’essence");

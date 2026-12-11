@@ -30,6 +30,11 @@ extends EntityEventSystem<EntityStore, PlaceBlockEvent> {
         if (player == null) {
             return;
         }
+        // Hytale 0.8 block events can come from a chunk grid attached to an entity, with the
+        // target position local to that grid. Claims are regions of the world's main grid.
+        if (!event.getChunkGrid().isMainChunkGrid()) {
+            return;
+        }
         LangPreferenceManager.Language lang = this.plugin.getEffectiveLanguage(player);
         UUID uuid = player.getUuid();
         boolean bypass = this.plugin.isOpBypass(uuid);

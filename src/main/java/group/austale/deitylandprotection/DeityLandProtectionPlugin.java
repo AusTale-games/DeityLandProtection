@@ -3,8 +3,6 @@ package group.austale.deitylandprotection;
 import com.hypixel.hytale.component.system.ISystem;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.server.core.Message;
-import com.hypixel.hytale.server.core.command.system.AbstractCommand;
-import com.hypixel.hytale.server.core.command.system.CommandManager;
 import com.hypixel.hytale.server.core.permissions.PermissionsModule;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
@@ -46,35 +44,21 @@ extends JavaPlugin {
 
     public DeityLandProtectionPlugin(JavaPluginInit init) {
         super(init);
-        try {
-            Path dataDir = this.getDataDirectory();
-            this.absDataDir = dataDir.toAbsolutePath().normalize();
-            this.config = new PluginConfig(this.getLogger());
-            this.assetInstaller = new AssetInstaller(this.getLogger(), this.recipeOverrider);
-            this.assetInstaller.ensureAssetPackManifest(this.absDataDir);
-            this.assetInstaller.removeDuplicateCustomUiFromDataPack(this.absDataDir);
-            this.config.load(this.absDataDir);
-            this.assetInstaller.ensureCustomDeityItem(this.absDataDir);
-        }
-        catch (Exception e) {
-            ((HytaleLogger.Api)this.getLogger().at(Level.WARNING).withCause(e)).log("DeityLandProtection failed during plugin construction; setup() will retry");
-        }
     }
 
     public static DeityLandProtectionPlugin getInstance() {
         return instance;
     }
 
+    // All disk I/O (config/asset/pack/custom-item setup) lives here so it runs exactly once.
+    // The constructor must stay cheap: the engine isn't fully wired during plugin construction,
+    // and doing I/O there leaves partially-initialised fields if anything throws.
     protected void setup() {
         instance = this;
         Path dataDir = this.getDataDirectory();
         this.absDataDir = dataDir.toAbsolutePath().normalize();
-        if (this.config == null) {
-            this.config = new PluginConfig(this.getLogger());
-        }
-        if (this.assetInstaller == null) {
-            this.assetInstaller = new AssetInstaller(this.getLogger(), this.recipeOverrider);
-        }
+        this.config = new PluginConfig(this.getLogger());
+        this.assetInstaller = new AssetInstaller(this.getLogger(), this.recipeOverrider);
         this.assetInstaller.ensureAssetPackManifest(this.absDataDir);
         this.assetInstaller.removeDuplicateCustomUiFromDataPack(this.absDataDir);
         this.config.load(this.absDataDir);
@@ -127,14 +111,16 @@ extends JavaPlugin {
                 }
             }
         }, 10L, 10L, TimeUnit.SECONDS);
-        this.getLogger().at(Level.INFO).log("DeityLandProtection dataDir=" + String.valueOf(this.absDataDir) + ", DeityLandProtectionItemId=" + this.config.deityItemId + ", OutlanderDeityItemId=" + this.config.outlanderDeityItemId + ", claimRadius=" + this.config.claimRadius + ", maxClaimsPerPlayer=" + this.config.maxClaimsPerPlayer + ", allowCrafting=" + this.config.allowCrafting + ", claimsLoaded=" + this.claimStore.getClaims().size());
+        this.getLogger().at(Level.INFO).log("DeityLandProtection dataDir=" + String.valueOf(this.absDataDir) + ", DeityLandProtectionItemId=" + this.config.deityItemId + ", OutlanderDeityItemId=" + this.config.outlanderDeityItemId + ", FireDeityItemId=" + this.config.fireDeityItemId + ", claimRadius=" + this.config.claimRadius + ", maxClaimsPerPlayer=" + this.config.maxClaimsPerPlayer + ", allowCrafting=" + this.config.allowCrafting + ", claimsLoaded=" + this.claimStore.getClaims().size());
         this.getLogger().at(Level.INFO).log("DeityLandProtectionPlugin setup");
     }
 
     protected void start() {
         try {
-            CommandManager.get().register((AbstractCommand)new DeityCommand(this));
-            CommandManager.get().register((AbstractCommand)new LangCommand(this, this.langPreferenceManager));
+            // Hytale 0.5.1 dropped the global CommandManager.get().register(...) entrypoint in favour
+            // of per-plugin command registries so the engine can scope commands to their owner.
+            this.getCommandRegistry().registerCommand(new DeityCommand(this));
+            this.getCommandRegistry().registerCommand(new LangCommand(this, this.langPreferenceManager));
         }
         catch (Exception e) {
             ((HytaleLogger.Api)this.getLogger().at(Level.WARNING).withCause(e)).log("DeityLandProtection failed to register commands");
@@ -251,7 +237,14 @@ extends JavaPlugin {
         return this.config.isOutlanderClaimItemId(itemId);
     }
 
+    public boolean isFireClaimItemId(String itemId) {
+        return this.config.isFireClaimItemId(itemId);
+    }
+
     public String getUpkeepEssenceItemIdForClaim(Claim claim) {
+        if (claim != null && this.isFireClaimItemId(claim.getDeityItemId())) {
+            return PluginConfig.ESSENCE_OF_FIRE_ITEM_ID;
+        }
         if (claim != null && this.isOutlanderClaimItemId(claim.getDeityItemId())) {
             return PluginConfig.ESSENCE_OF_VOID_ITEM_ID;
         }
@@ -351,6 +344,9 @@ extends JavaPlugin {
     }
 
     public String getUpkeepEssenceTitleForClaim(Claim claim, LangPreferenceManager.Language lang) {
+        if (claim != null && this.isFireClaimItemId(claim.getDeityItemId())) {
+            return Text.uiSlot0FireTitle(lang);
+        }
         if (claim != null && this.isOutlanderClaimItemId(claim.getDeityItemId())) {
             return Text.uiSlot0VoidTitle(lang);
         }
@@ -457,23 +453,55 @@ extends JavaPlugin {
     }
 
     public boolean isOpBypass(UUID playerUuid) {
+        if (playerUuid == null) {
+            return false;
+        }
         PermissionsModule perms = PermissionsModule.get();
         if (perms == null) {
             return false;
         }
         try {
             for (Object raw : perms.getGroupsForUser(playerUuid)) {
-                if (!(raw instanceof String)) continue;
-                String group = ((String) raw).trim().toLowerCase(Locale.ROOT);
-                if (group.equals("op") || group.equals("admin") || group.equals("operator")) {
+                if (raw instanceof String s && isOperatorGroupName(s)) {
                     return true;
                 }
             }
         }
         catch (Exception ignored) {
-            // Permissions API unavailable; fall through and deny bypass.
+            // Permissions API unavailable; fall through to the defensive check below.
+        }
+        // Default Hytale OP group grants the "*" wildcard, so a real operator resolves any
+        // arbitrary permission node. Probe one that nobody else should ever be granted.
+        try {
+            if (perms.hasPermission(playerUuid, "deitylandprotection.__opcheck__", false)) {
+                return true;
+            }
+        }
+        catch (Exception ignored) {
+            // best-effort: no further fallback available.
         }
         return false;
+    }
+
+    private static boolean isOperatorGroupName(String group) {
+        if (group == null) {
+            return false;
+        }
+        String normalized = group.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return false;
+        }
+        // Strip a provider/namespace prefix such as "hytale:OP" or "provider/op".
+        int sep = Math.max(normalized.lastIndexOf(':'), normalized.lastIndexOf('/'));
+        if (sep >= 0 && sep < normalized.length() - 1) {
+            normalized = normalized.substring(sep + 1);
+        }
+        return "op".equals(normalized)
+                || "ops".equals(normalized)
+                || "admin".equals(normalized)
+                || "admins".equals(normalized)
+                || "administrator".equals(normalized)
+                || "operator".equals(normalized);
     }
 
     public void markRecentClaimPlacement(int x, int z) {
@@ -616,6 +644,14 @@ extends JavaPlugin {
 
     int getOutlanderRecipeEssenceCost() {
         return Math.max(0, this.config.outlanderRecipeEssenceCost);
+    }
+
+    int getFireRecipeCobbleCost() {
+        return Math.max(0, this.config.fireRecipeCobbleCost);
+    }
+
+    int getFireRecipeEssenceCost() {
+        return Math.max(0, this.config.fireRecipeEssenceCost);
     }
 
 }

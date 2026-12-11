@@ -317,6 +317,11 @@ public final class Text {
     }
 
     @Nonnull
+    public static String uiSlot0FireTitle(@Nonnull LangPreferenceManager.Language lang) {
+        return Text.tr(lang, "ui.essence_fire");
+    }
+
+    @Nonnull
     public static String borderOnShort(@Nonnull LangPreferenceManager.Language lang) {
         return Text.tr(lang, "border.on_short");
     }

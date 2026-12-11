@@ -1,0 +1,20 @@
+{
+  "Input": [
+    {
+      "ItemId": "Ingredient_Fire_Essence",
+      "Quantity": 1
+    }
+  ],
+  "PrimaryOutput": {
+    "ItemId": "Ingredient_Charcoal",
+    "Quantity": 1
+  },
+  "OutputQuantity": 1,
+  "BenchRequirement": [
+    {
+      "Id": "FireDeityOffering",
+      "Type": "Processing"
+    }
+  ],
+  "TimeSeconds": 5
+}

@@ -119,7 +119,6 @@
       }
     },
     "State": {
-      "Id": "processingBench",
       "Definitions": {
         "Processing": {
           "Looping": true
@@ -129,7 +128,6 @@
         },
         "Tier2": {
           "State": {
-            "Id": "processingBench",
             "Definitions": {
               "Processing": {
                 "Looping": true
@@ -142,7 +140,6 @@
         },
         "Tier3": {
           "State": {
-            "Id": "processingBench",
             "Definitions": {
               "Processing": {
                 "Looping": true
@@ -155,7 +152,6 @@
         },
         "Tier4": {
           "State": {
-            "Id": "processingBench",
             "Definitions": {
               "Processing": {
                 "Looping": true
@@ -167,9 +163,6 @@
           }
         }
       }
-    },
-    "Flags": {
-      "IsUsable": true
     },
     "Gathering": {
       "Breaking": {
@@ -184,8 +177,6 @@
     "Particles": []
   },
   "PlayerAnimationsId": "Block",
-  "Model": "Blocks/Decorative_Sets/Temple_Dark/Statue.blockymodel",
-  "Texture": "Blocks/Decorative_Sets/Temple_Dark/Statue_Texture.png",
   "IconProperties": {
     "Scale": 0.5,
     "Rotation": [

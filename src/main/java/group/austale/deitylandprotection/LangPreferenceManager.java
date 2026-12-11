@@ -8,6 +8,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileAttribute;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
@@ -145,19 +146,31 @@ public final class LangPreferenceManager {
             return this.code;
         }
 
-        @Nonnull
-        public static Language fromCode(@Nullable String code) {
+        @Nullable
+        public static Language tryParseCode(@Nullable String code) {
             if (code == null) {
+                return null;
+            }
+            String s = code.trim().toLowerCase(Locale.ROOT);
+            if (s.isEmpty()) {
+                return null;
+            }
+            if (s.equals("en") || s.equals("eng") || s.equals("english")) {
                 return EN;
             }
-            String s = code.trim().toLowerCase();
             if (s.equals("es") || s.equals("spa") || s.equals("spanish")) {
                 return ES;
             }
             if (s.equals("fr") || s.equals("fra") || s.equals("french") || s.startsWith("fr-")) {
                 return FR;
             }
-            return EN;
+            return null;
+        }
+
+        @Nonnull
+        public static Language fromCode(@Nullable String code) {
+            Language parsed = Language.tryParseCode(code);
+            return parsed != null ? parsed : EN;
         }
     }
 }

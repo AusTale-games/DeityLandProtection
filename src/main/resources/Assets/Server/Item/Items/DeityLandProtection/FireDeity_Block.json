@@ -1,0 +1,203 @@
+{
+  "TranslationProperties": {
+    "Name": "server.items.FireDeity_Block.name",
+    "Description": "server.items.FireDeity_Block.description"
+  },
+  "Icon": "Icons/ItemsGenerated/Furniture_Human_Ruins_Statue.png",
+  "Categories": [
+    "Blocks.Deco"
+  ],
+  "Recipe": {
+    "TimeSeconds": 3,
+    "KnowledgeRequired": false,
+    "Input": [
+      {
+        "ItemId": "Rock_Volcanic_Cobble",
+        "Quantity": 20
+      },
+      {
+        "ItemId": "Ingredient_Fire_Essence",
+        "Quantity": 10
+      }
+    ],
+    "BenchRequirement": [
+      {
+        "Id": "Workbench",
+        "Type": "Crafting",
+        "Categories": [
+          "Workbench_Crafting"
+        ]
+      }
+    ],
+    "OutputQuantity": 1
+  },
+  "Interactions": {
+    "Primary": "Block_Primary",
+    "Secondary": "Block_Secondary"
+  },
+  "BlockType": {
+    "Material": "Solid",
+    "DrawType": "Model",
+    "Opacity": "Transparent",
+    "CustomModel": "Blocks/Decorative_Sets/Human_Ruins/Statue.blockymodel",
+    "CustomModelTexture": [
+      {
+        "Texture": "Blocks/Decorative_Sets/Human_Ruins/Statue_Texture.png",
+        "Weight": 1
+      }
+    ],
+    "Group": "Wood",
+    "HitboxType": "Statue",
+    "VariantRotation": "NESW",
+    "Bench": {
+      "Type": "Processing",
+      "Input": [
+        {
+          "FilterValidIngredients": false
+        },
+        {
+          "FilterValidIngredients": false
+        }
+      ],
+      "OutputSlotsCount": 1,
+      "LocalOpenSoundEventId": "SFX_Workbench_Open",
+      "LocalCloseSoundEventId": "SFX_Workbench_Close",
+      "BenchUpgradeSoundEventId": "SFX_Workbench_Upgrade_Start_Default",
+      "BenchUpgradeCompletedSoundEventId": "SFX_Workbench_Upgrade_Complete_Default",
+      "Id": "FireDeityOffering",
+      "DescriptiveLabel": "server.items.FireDeity_Block.description",
+      "TierLevels": [
+        {
+          "UpgradeRequirement": {
+            "Material": [
+              {
+                "ItemId": "Ingredient_Bar_Adamantite",
+                "Quantity": 25
+              }
+            ],
+            "TimeSeconds": 3
+          },
+          "CraftingTimeReductionModifier": 0.0
+        },
+        {
+          "UpgradeRequirement": {
+            "Material": [
+              {
+                "ItemId": "Wood_Crystal_Trunk",
+                "Quantity": 100
+              }
+            ],
+            "TimeSeconds": 3
+          },
+          "CraftingTimeReductionModifier": 0.0
+        },
+        {
+          "UpgradeRequirement": {
+            "Material": [
+              {
+                "ItemId": "Rock_Gem_Ruby",
+                "Quantity": 1
+              },
+              {
+                "ItemId": "Rock_Gem_Sapphire",
+                "Quantity": 1
+              }
+            ],
+            "TimeSeconds": 3
+          },
+          "CraftingTimeReductionModifier": 0.0
+        },
+        {
+          "CraftingTimeReductionModifier": 0.0
+        }
+      ]
+    },
+    "BlockEntity": {
+      "Components": {
+        "BenchBlock": {},
+        "ProcessingBenchBlock": {}
+      }
+    },
+    "State": {
+      "Definitions": {
+        "Processing": {
+          "Looping": true
+        },
+        "ProcessCompleted": {
+          "Looping": true
+        },
+        "Tier2": {
+          "State": {
+            "Definitions": {
+              "Processing": {
+                "Looping": true
+              },
+              "ProcessCompleted": {
+                "Looping": true
+              }
+            }
+          }
+        },
+        "Tier3": {
+          "State": {
+            "Definitions": {
+              "Processing": {
+                "Looping": true
+              },
+              "ProcessCompleted": {
+                "Looping": true
+              }
+            }
+          }
+        },
+        "Tier4": {
+          "State": {
+            "Definitions": {
+              "Processing": {
+                "Looping": true
+              },
+              "ProcessCompleted": {
+                "Looping": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "Gathering": {
+      "Breaking": {
+        "GatherType": "Rocks"
+      }
+    },
+    "BlockSoundSetId": "Stone",
+    "Interactions": {
+      "Use": "Open_Processing_Bench"
+    },
+    "InteractionHint": "server.interactionHints.turnoff",
+    "Particles": []
+  },
+  "PlayerAnimationsId": "Block",
+  "IconProperties": {
+    "Scale": 0.29,
+    "Rotation": [
+      22.5,
+      45,
+      22.5
+    ],
+    "Translation": [
+      0.0,
+      -43.0
+    ]
+  },
+  "Tags": {
+    "Type": [
+      "Deco"
+    ],
+    "Family": [
+      "Human"
+    ]
+  },
+  "Scale": 0.6,
+  "ItemSoundSetId": "ISS_Blocks_Stone",
+  "Quality": "Legendary"
+}
